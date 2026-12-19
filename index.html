@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f17" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>テスラ研究室｜Gemini×元素周期表</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #192233;
+      --border: #273449;
+      --text: #e6edf7;
+      --muted: #93a4bd;
+      --cyan: #38bdf8;
+      --violet: #a78bfa;
+      --zoom: 1;
+      --safe-b: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100%;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(167,139,250,0.12), transparent 38%),
+        radial-gradient(circle at 88% 8%, rgba(56,189,248,0.11), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans JP", "Roboto", sans-serif;
+      overscroll-behavior: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      padding: 8px 10px calc(8px + var(--safe-b));
+      gap: 8px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      flex-shrink: 0;
+    }
+
+    .title-group h1 {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #f8fafc, #bae6fd 55%, #ddd6fe);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.2;
+    }
+    .title-group .sub {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .toolbar::-webkit-scrollbar { display: none; }
+
+    .btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    .btn.active {
+      background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(167,139,250,0.24));
+      color: #fff;
+      border-color: var(--cyan);
+    }
+
+    .zoom-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+    }
+    .zoom-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 15px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+    .zoom-val {
+      font-size: 10px;
+      color: var(--muted);
+      min-width: 34px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .search-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      width: 145px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--violet); }
+
+    /* Main responsive workspace */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      gap: 10px;
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr auto;
+    }
+
+    .table-scroller {
+      background: rgba(19,26,38,0.75);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      min-height: 0;
+    }
+
+    .ptable {
+      display: grid;
+      grid-template-columns: repeat(18, calc(46px * var(--zoom)));
+      grid-auto-rows: calc(54px * var(--zoom));
+      gap: calc(3.5px * var(--zoom));
+      width: max-content;
+    }
+
+    .el {
+      position: relative;
+      border-radius: calc(7px * var(--zoom));
+      border: 1px solid rgba(255,255,255,0.09);
+      background: var(--panel-2);
+      padding: calc(3px * var(--zoom)) calc(4px * var(--zoom));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .el.selected {
+      border-color: #fff !important;
+      box-shadow: 0 0 0 2px var(--cyan), 0 6px 18px rgba(56,189,248,0.34);
+      z-index: 4;
+    }
+    .el.dim { opacity: 0.16; filter: grayscale(0.65); }
+    .el.gemini {
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 12px rgba(56,189,248,0.28), inset 0 0 12px rgba(167,139,250,0.16);
+    }
+    .el.gemini::after {
+      content: "G";
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      font-size: calc(8px * var(--zoom));
+      font-weight: 900;
+      color: #0b0f17;
+      background: linear-gradient(135deg, var(--cyan), var(--violet));
+      border-radius: 3px;
+      padding: 0 2.5px;
+      line-height: 1.25;
+    }
+    .el-num { font-size: calc(8px * var(--zoom)); color: rgba(230,237,247,0.72); line-height: 1; }
+    .el-sym { font-size: calc(15px * var(--zoom)); font-weight: 800; line-height: 1.05; }
+    .el-name { font-size: calc(7.5px * var(--zoom)); color: rgba(230,237,247,0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+    .el-wt { font-size: calc(7px * var(--zoom)); color: rgba(147,164,189,0.9); line-height: 1; }
+
+    .cat-nonmetal   { background: linear-gradient(160deg, #163047, #112233); border-color: rgba(56,189,248,0.38); }
+    .cat-noble      { background: linear-gradient(160deg, #2b214d, #191532); border-color: rgba(167,139,250,0.45); }
+    .cat-alkali     { background: linear-gradient(160deg, #3c1f2b, #23131b); border-color: rgba(251,113,133,0.4); }
+    .cat-alkaline   { background: linear-gradient(160deg, #3d2c19, #241b11); border-color: rgba(251,191,36,0.38); }
+    .cat-metalloid  { background: linear-gradient(160deg, #183a34, #102421); border-color: rgba(52,211,153,0.4); }
+    .cat-halogen    { background: linear-gradient(160deg, #19384a, #10232f); border-color: rgba(34,211,238,0.42); }
+    .cat-transition { background: linear-gradient(160deg, #1d273b, #141c2b); border-color: rgba(148,163,184,0.28); }
+    .cat-post       { background: linear-gradient(160deg, #262f3f, #181f2b); border-color: rgba(125,211,252,0.26); }
+    .cat-lanth      { background: linear-gradient(160deg, #2d2342, #1b1628); border-color: rgba(192,132,252,0.35); }
+    .cat-act        { background: linear-gradient(160deg, #3a2335, #221520); border-color: rgba(244,114,182,0.35); }
+
+    .placeholder {
+      border: 1px dashed rgba(147,164,189,0.28);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: calc(8px * var(--zoom));
+      color: var(--muted);
+    }
+    .gap-row {
+      grid-column: 1 / -1;
+      height: calc(14px * var(--zoom));
+      display: flex;
+      align-items: center;
+      font-size: calc(9px * var(--zoom));
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+
+    /* Inspector panel: bottom card in portrait, right sidebar in landscape */
+    .inspector {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      overflow-y: auto;
+      max-height: 36vh;
+    }
+
+    .insp-top { display: flex; gap: 12px; align-items: center; }
+    .insp-tile {
+      width: 58px;
+      height: 62px;
+      border-radius: 10px;
+      padding: 5px 7px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 2px solid var(--cyan);
+      flex-shrink: 0;
+    }
+    .insp-tile .num { font-size: 9px; opacity: 0.85; }
+    .insp-tile .sym { font-size: 23px; font-weight: 900; line-height: 1; }
+    .insp-tile .wt  { font-size: 8.5px; opacity: 0.8; }
+    .insp-jp { font-size: 17px; font-weight: 800; line-height: 1.15; }
+    .insp-en { font-size: 11px; color: var(--muted); }
+    .insp-cat {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(167,139,250,0.16);
+      color: #ddd6fe;
+      border: 1px solid rgba(167,139,250,0.35);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 7px;
+    }
+    .stat-label { font-size: 8.5px; color: var(--muted); }
+    .stat-val { font-size: 12px; font-weight: 800; margin-top: 1px; font-variant-numeric: tabular-nums; }
+
+    .gemini-box {
+      margin-top: 10px;
+      background: linear-gradient(145deg, rgba(56,189,248,0.12), rgba(167,139,250,0.12));
+      border: 1px solid rgba(56,189,248,0.45);
+      border-radius: 10px;
+      padding: 9px 10px;
+    }
+    .gemini-tag { font-size: 9px; font-weight: 800; color: var(--cyan); letter-spacing: 0.08em; text-transform: uppercase; }
+    .gemini-title { font-size: 13.5px; font-weight: 800; color: #fff; margin-top: 2px; }
+    .gemini-meta { font-size: 10.5px; color: #cbd5e1; margin-top: 2px; }
+
+    .tesla-note {
+      margin-top: 8px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #e2e8f0;
+      background: rgba(11,15,23,0.58);
+      border-left: 3px solid var(--violet);
+      padding: 7px 9px;
+      border-radius: 0 7px 7px 0;
+    }
+
+    /* Landscape mode: side-by-side layout */
+    @media (orientation: landscape) {
+      .app { gap: 6px; padding: 6px 10px calc(6px + var(--safe-b)); }
+      .workspace {
+        grid-template-columns: 1fr 275px;
+        grid-template-rows: 1fr;
+      }
+      .inspector {
+        max-height: none;
+        height: 100%;
+      }
+      .stats {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title-group">
+        <h1>Gemini×元素周期表</h1>
+        <div class="sub">Tesla's Lab // 縦横両対応・全118元素オフライン版</div>
+      </div>
+      <div class="zoom-group">
+        <button class="zoom-btn" id="zoomOut" aria-label="縮小">−</button>
+        <span class="zoom-val" id="zoomVal">100%</span>
+        <button class="zoom-btn" id="zoomIn" aria-label="拡大">＋</button>
+        <input id="search" class="search-box" type="text" placeholder="記号・名前・番号" />
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <button class="btn active" data-filter="all">すべて</button>
+      <button class="btn" data-filter="gemini">Gemini採用 (6)</button>
+      <button class="btn" data-filter="noble">貴ガス</button>
+      <button class="btn" data-filter="light">軽量 1–20</button>
+      <button class="btn" data-filter="heavy">超重 104–118</button>
+    </div>
+
+    <div class="workspace">
+      <div class="table-scroller">
+        <div id="ptable" class="ptable"></div>
+      </div>
+      <aside class="inspector" id="inspector"></aside>
+    </div>
+  </div>
+
+  <script>
+    const CAT_LABELS = {
+      nonmetal: "非金属元素", noble: "貴ガス（希ガス）", alkali: "アルカリ金属",
+      alkaline: "アルカリ土類金属", metalloid: "半金属", halogen: "ハロゲン",
+      transition: "遷移金属", post: "卑金属（遷移後金属）",
+      lanth: "ランタノイド", act: "アクチノイド"
+    };
+
+    const GEMINI_MAP = {
+      1:  { model: "Gemini 4 Hydrogen", status: "2026年11月登場（日常・高速主力）", price: "入力 $1.50 / 出力 $7.50（無料枠あり）", note: "宇宙で一番軽くて反応性の高い水素。普段使いのスピード重視モデルにぴったりだけど、反応が早い分ちょっと粗が出やすいのも水素っぽいわね。" },
+      2:  { model: "Gemini Helium", status: "2026年12月18日登場（Hydrogen後継）", price: "入力 $1.50 / 出力 $7.50（出力トークン大幅減）", note: "原子量は水素の約4倍だけど、貴ガスで燃えず暴発しない。Hydrogenより速く安定して飛ぶ——『軽さの次は安定』っていう絶妙な一手ね。" },
+      6:  { model: "Gemini 4 Carbon", status: "2026年10〜11月登場（最上位推論）", price: "入力 $4.00 / 出力 $20.00（Ultra向け主力）", note: "生命の骨格にもダイヤにもなる炭素。原子量は12しかないのに、結合の組み方次第で何でも作れる。深い思考の核に据えたのは理にかなってるわ。" },
+      10: { model: "Gemini 4 Neon", status: "2026年11月登場（高知能×高速バランス）", price: "入力 $3.00 / 出力 $15.00（Pro・Ultra向け）", note: "放電管で鮮やかに光る貴ガス。HydrogenとCarbonの中間で、複雑な開発や分析をキレ良く照らすポジションね。" },
+      18: { model: "Gemini 4 Argon", status: "2026年10月13日登場 → 12月15日非推奨（Carbon移行）", price: "移行先は Carbon 料金", note: "英語で『不活性』を意味するアルゴン。初代Gemini 4の切り込み隊長だったけど、今はCarbonへバトンを渡したわ。" },
+      22: { model: "Gemini Titanium", status: "2026年12月16日発表（Fairwind Beacon 審査枠）", price: "審査通過組織向け", note: "軽くて強くて錆びない装甲金属。汎用とは別枠の『硬い』用途ってわけ。" }
+    };
+
+    const ELEMENTS = [
+      [1,"H","水素","Hydrogen","1.008",1,1,"nonmetal"],[2,"He","ヘリウム","Helium","4.0026",1,18,"noble"],
+      [3,"Li","リチウム","Lithium","6.94",2,1,"alkali"],[4,"Be","ベリリウム","Beryllium","9.0122",2,2,"alkaline"],
+      [5,"B","ホウ素","Boron","10.81",2,13,"metalloid"],[6,"C","炭素","Carbon","12.011",2,14,"nonmetal"],
+      [7,"N","窒素","Nitrogen","14.007",2,15,"nonmetal"],[8,"O","酸素","Oxygen","15.999",2,16,"nonmetal"],
+      [9,"F","フッ素","Fluorine","18.998",2,17,"halogen"],[10,"Ne","ネオン","Neon","20.180",2,18,"noble"],
+      [11,"Na","ナトリウム","Sodium","22.990",3,1,"alkali"],[12,"Mg","マグネシウム","Magnesium","24.305",3,2,"alkaline"],
+      [13,"Al","アルミニウム","Aluminum","26.982",3,13,"post"],[14,"Si","ケイ素","Silicon","28.085",3,14,"metalloid"],
+      [15,"P","リン","Phosphorus","30.974",3,15,"nonmetal"],[16,"S","硫黄","Sulfur","32.06",3,16,"nonmetal"],
+      [17,"Cl","塩素","Chlorine","35.45",3,17,"halogen"],[18,"Ar","アルゴン","Argon","39.948",3,18,"noble"],
+      [19,"K","カリウム","Potassium","39.098",4,1,"alkali"],[20,"Ca","カルシウム","Calcium","40.078",4,2,"alkaline"],
+      [21,"Sc","スカンジウム","Scandium","44.956",4,3,"transition"],[22,"Ti","チタン","Titanium","47.867",4,4,"transition"],
+      [23,"V","バナジウム","Vanadium","50.942",4,5,"transition"],[24,"Cr","クロム","Chromium","51.996",4,6,"transition"],
+      [25,"Mn","マンガン","Manganese","54.938",4,7,"transition"],[26,"Fe","鉄","Iron","55.845",4,8,"transition"],
+      [27,"Co","コバルト","Cobalt","58.933",4,9,"transition"],[28,"Ni","ニッケル","Nickel","58.693",4,10,"transition"],
+      [29,"Cu","銅","Copper","63.546",4,11,"transition"],[30,"Zn","亜鉛","Zinc","65.38",4,12,"transition"],
+      [31,"Ga","ガリウム","Gallium","69.723",4,13,"post"],[32,"Ge","ゲルマニウム","Germanium","72.630",4,14,"metalloid"],
+      [33,"As","ヒ素","Arsenic","74.922",4,15,"metalloid"],[34,"Se","セレン","Selenium","78.971",4,16,"nonmetal"],
+      [35,"Br","臭素","Bromine","79.904",4,17,"halogen"],[36,"Kr","クリプトン","Krypton","83.798",4,18,"noble"],
+      [37,"Rb","ルビジウム","Rubidium","85.468",5,1,"alkali"],[38,"Sr","ストロンチウム","Strontium","87.62",5,2,"alkaline"],
+      [39,"Y","イットリウム","Yttrium","88.906",5,3,"transition"],[40,"Zr","ジルコニウム","Zirconium","91.224",5,4,"transition"],
+      [41,"Nb","ニオブ","Niobium","92.906",5,5,"transition"],[42,"Mo","モリブデン","Molybdenum","95.95",5,6,"transition"],
+      [43,"Tc","テクネチウム","Technetium","(98)",5,7,"transition"],[44,"Ru","ルテニウム","Ruthenium","101.07",5,8,"transition"],
+      [45,"Rh","ロジウム","Rhodium","102.91",5,9,"transition"],[46,"Pd","パラジウム","Palladium","106.42",5,10,"transition"],
+      [47,"Ag","銀","Silver","107.87",5,11,"transition"],[48,"Cd","カドミウム","Cadmium","112.41",5,12,"transition"],
+      [49,"In","インジウム","Indium","114.82",5,13,"post"],[50,"Sn","スズ","Tin","118.71",5,14,"post"],
+      [51,"Sb","アンチモン","Antimony","121.76",5,15,"metalloid"],[52,"Te","テルル","Tellurium","127.60",5,16,"metalloid"],
+      [53,"I","ヨウ素","Iodine","126.90",5,17,"halogen"],[54,"Xe","キセノン","Xenon","131.29",5,18,"noble"],
+      [55,"Cs","セシウム","Cesium","132.91",6,1,"alkali"],[56,"Ba","バリウム","Barium","137.33",6,2,"alkaline"],
+      [72,"Hf","ハフニウム","Hafnium","178.49",6,4,"transition"],[73,"Ta","タンタル","Tantalum","180.95",6,5,"transition"],
+      [74,"W","タングステン","Tungsten","183.84",6,6,"transition"],[75,"Re","レニウム","Rhenium","186.21",6,7,"transition"],
+      [76,"Os","オスミウム","Osmium","190.23",6,8,"transition"],[77,"Ir","イリジウム","Iridium","192.22",6,9,"transition"],
+      [78,"Pt","白金","Platinum","195.08",6,10,"transition"],[79,"Au","金","Gold","196.97",6,11,"transition"],
+      [80,"Hg","水銀","Mercury","200.59",6,12,"transition"],[81,"Tl","タリウム","Thallium","204.38",6,13,"post"],
+      [82,"Pb","鉛","Lead","207.2",6,14,"post"],[83,"Bi","ビスマス","Bismuth","208.98",6,15,"post"],
+      [84,"Po","ポロニウム","Polonium","(209)",6,16,"metalloid"],[85,"At","アスタチン","Astatine","(210)",6,17,"halogen"],
+      [86,"Rn","ラドン","Radon","(222)",6,18,"noble"],
+      [87,"Fr","フランシウム","Francium","(223)",7,1,"alkali"],[88,"Ra","ラジウム","Radium","(226)",7,2,"alkaline"],
+      [104,"Rf","ラザホージウム","Rutherfordium","(267)",7,4,"transition"],[105,"Db","ドブニウム","Dubnium","(268)",7,5,"transition"],
+      [106,"Sg","シーボーギウム","Seaborgium","(269)",7,6,"transition"],[107,"Bh","ボーリウム","Bohrium","(270)",7,7,"transition"],
+      [108,"Hs","ハッシウム","Hassium","(277)",7,8,"transition"],[109,"Mt","マイトネリウム","Meitnerium","(278)",7,9,"transition"],
+      [110,"Ds","ダームスタチウム","Darmstadtium","(281)",7,10,"transition"],[111,"Rg","レントゲニウム","Roentgenium","(282)",7,11,"transition"],
+      [112,"Cn","コペルニシウム","Copernicium","(285)",7,12,"transition"],[113,"Nh","ニホニウム","Nihonium","(286)",7,13,"post"],
+      [114,"Fl","フレロビウム","Flerovium","(289)",7,14,"post"],[115,"Mc","モスコビウム","Moscovium","(290)",7,15,"post"],
+      [116,"Lv","リバモリウム","Livermorium","(293)",7,16,"post"],[117,"Ts","テネシン","Tennessine","(294)",7,17,"halogen"],
+      [118,"Og","オガネソン","Oganesson","(294)",7,18,"noble"],
+      [57,"La","ランタン","Lanthanum","138.91",9,3,"lanth"],[58,"Ce","セリウム","Cerium","140.12",9,4,"lanth"],
+      [59,"Pr","プラセオジム","Praseodymium","140.91",9,5,"lanth"],[60,"Nd","ネオジム","Neodymium","144.24",9,6,"lanth"],
+      [61,"Pm","プロメチウム","Promethium","(145)",9,7,"lanth"],[62,"Sm","サマリウム","Samarium","150.36",9,8,"lanth"],
+      [63,"Eu","ユウロピウム","Europium","151.96",9,9,"lanth"],[64,"Gd","ガドリニウム","Gadolinium","157.25",9,10,"lanth"],
+      [65,"Tb","テルビウム","Terbium","158.93",9,11,"lanth"],[66,"Dy","ジスプロシウム","Dysprosium","162.50",9,12,"lanth"],
+      [67,"Ho","ホルミウム","Holmium","164.93",9,13,"lanth"],[68,"Er","エルビウム","Erbium","167.26",9,14,"lanth"],
+      [69,"Tm","ツリウム","Thulium","168.93",9,15,"lanth"],[70,"Yb","イッテルビウム","Ytterbium","173.05",9,16,"lanth"],
+      [71,"Lu","ルテチウム","Lutetium","174.97",9,17,"lanth"],
+      [89,"Ac","アクチニウム","Actinium","(227)",10,3,"act"],[90,"Th","トリウム","Thorium","232.04",10,4,"act"],
+      [91,"Pa","プロトアクチニウム","Protactinium","231.04",10,5,"act"],[92,"U","ウラン","Uranium","238.03",10,6,"act"],
+      [93,"Np","ネプツニウム","Neptunium","(237)",10,7,"act"],[94,"Pu","プルトニウム","Plutonium","(244)",10,8,"act"],
+      [95,"Am","アメリシウム","Americium","(243)",10,9,"act"],[96,"Cm","キュリウム","Curium","(247)",10,10,"act"],
+      [97,"Bk","バークリウム","Berkelium","(247)",10,11,"act"],[98,"Cf","カリホルニウム","Californium","(251)",10,12,"act"],
+      [99,"Es","アインスタイニウム","Einsteinium","(252)",10,13,"act"],[100,"Fm","フェルミウム","Fermium","(257)",10,14,"act"],
+      [101,"Md","メンデレビウム","Mendelevium","(258)",10,15,"act"],[102,"No","ノーベリウム","Nobelium","(259)",10,16,"act"],
+      [103,"Lr","ローレンシウム","Lawrencium","(266)",10,17,"act"]
+    ];
+
+    const ptable = document.getElementById("ptable");
+    const inspector = document.getElementById("inspector");
+    let currentFilter = "all";
+    let selectedNum = 2;
+    let zoom = 1.0;
+
+    function setZoom(next) {
+      zoom = Math.max(0.65, Math.min(1.6, Math.round(next * 10) / 10));
+      document.documentElement.style.setProperty("--zoom", zoom);
+      document.getElementById("zoomVal").textContent = Math.round(zoom * 100) + "%";
+    }
+
+    function autoFitForOrientation() {
+      const w = window.innerWidth;
+      if (window.matchMedia("(orientation: landscape)").matches) {
+        if (w < 820) setZoom(0.75);
+        else if (w < 1100) setZoom(0.9);
+        else setZoom(1.0);
+      } else {
+        setZoom(w < 420 ? 0.85 : 1.0);
+      }
+    }
+
+    function buildTable() {
+      ptable.innerHTML = "";
+      const ph1 = document.createElement("div");
+      ph1.className = "placeholder"; ph1.style.gridRow = 6; ph1.style.gridColumn = 3; ph1.textContent = "57–71";
+      ptable.appendChild(ph1);
+      const ph2 = document.createElement("div");
+      ph2.className = "placeholder"; ph2.style.gridRow = 7; ph2.style.gridColumn = 3; ph2.textContent = "89–103";
+      ptable.appendChild(ph2);
+      const gap = document.createElement("div");
+      gap.className = "gap-row"; gap.style.gridRow = 8; gap.textContent = "ランタノイド / アクチノイド";
+      ptable.appendChild(gap);
+
+      ELEMENTS.forEach(([num, sym, jp, en, wt, row, col, cat]) => {
+        const div = document.createElement("div");
+        div.className = `el cat-${cat}` + (GEMINI_MAP[num] ? " gemini" : "");
+        div.dataset.num = num;
+        div.style.gridRow = row;
+        div.style.gridColumn = col;
+        div.innerHTML = `<div class="el-num">${num}</div><div class="el-sym">${sym}</div><div class="el-name">${jp}</div><div class="el-wt">${wt}</div>`;
+        div.addEventListener("click", () => selectElement(num));
+        ptable.appendChild(div);
+      });
+      applyFilters();
+      selectElement(selectedNum);
+    }
+
+    function selectElement(num) {
+      selectedNum = num;
+      document.querySelectorAll(".el").forEach(node => node.classList.toggle("selected", Number(node.dataset.num) === num));
+      const el = ELEMENTS.find(x => x[0] === num);
+      if (!el) return;
+      const [n, sym, jp, en, wt, row, col, cat] = el;
+      const g = GEMINI_MAP[n];
+      const period = row >= 9 ? (row === 9 ? 6 : 7) : row;
+      const group = row >= 9 ? "fブロック" : `${col}族`;
+
+      inspector.innerHTML = `
+        <div class="insp-top">
+          <div class="insp-tile cat-${cat}">
+            <div class="num">${n}</div><div class="sym">${sym}</div><div class="wt">${wt}</div>
+          </div>
+          <div>
+            <div class="insp-jp">${jp}</div>
+            <div class="insp-en">${en}</div>
+            <div class="insp-cat">${CAT_LABELS[cat]}</div>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="stat-label">原子番号</div><div class="stat-val">${n}</div></div>
+          <div class="stat"><div class="stat-label">標準原子量</div><div class="stat-val">${wt}</div></div>
+          <div class="stat"><div class="stat-label">周期</div><div class="stat-val">第${period}</div></div>
+          <div class="stat"><div class="stat-label">族 / 区分</div><div class="stat-val">${group}</div></div>
+        </div>
+        ${g ? `
+          <div class="gemini-box">
+            <div class="gemini-tag">Gemini Model Match</div>
+            <div class="gemini-title">${g.model}</div>
+            <div class="gemini-meta">${g.status}</div>
+            <div class="gemini-meta" style="color:#93c5fd;">${g.price}</div>
+            <div class="tesla-note">「${g.note}」</div>
+          </div>
+        ` : `
+          <div class="tesla-note">「今のところGeminiでは未採用よ。マスターなら、この${jp}（${sym}）にどんな能力を割り当てるかしら？」</div>
+        `}
+      `;
+    }
+
+    function applyFilters() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      document.querySelectorAll(".el").forEach(node => {
+        const num = Number(node.dataset.num);
+        const [, sym, jp, en, , , , cat] = ELEMENTS.find(x => x[0] === num);
+        let ok = true;
+        if (currentFilter === "gemini") ok = Boolean(GEMINI_MAP[num]);
+        else if (currentFilter === "noble") ok = cat === "noble";
+        else if (currentFilter === "light") ok = num <= 20;
+        else if (currentFilter === "heavy") ok = num >= 104;
+        if (ok && q) {
+          ok = String(num).includes(q) || sym.toLowerCase().includes(q) || jp.toLowerCase().includes(q) || en.toLowerCase().includes(q);
+        }
+        node.classList.toggle("dim", !ok);
+      });
+    }
+
+    document.querySelectorAll(".btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        applyFilters();
+      });
+    });
+    document.getElementById("search").addEventListener("input", applyFilters);
+    document.getElementById("zoomIn").addEventListener("click", () => setZoom(zoom + 0.1));
+    document.getElementById("zoomOut").addEventListener("click", () => setZoom(zoom - 0.1));
+    window.addEventListener("orientationchange", () => setTimeout(autoFitForOrientation, 120));
+
+    autoFitForOrientation();
+    buildTable();
+  </script>
+</body>
+</html>
